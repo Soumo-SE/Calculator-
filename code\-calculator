@@ -1,0 +1,287 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class ScientificCalculator extends JFrame implements ActionListener {
+
+    private JTextField display;
+    private JPanel panel;
+    private String operator = "";
+    private double num1 = 0, num2 = 0;
+    private boolean startOfNumber = true;
+
+    private final String[] buttons = {
+            "7", "8", "9", "/", "sin",
+            "4", "5", "6", "*", "cos",
+            "1", "2", "3", "-", "tan",
+            "0", ".", "=", "+", "log",
+            "ln", "x²", "√", "n!", "Clear",
+            "nPr", "nCr", "Bin", "Hex", "Quad"
+    };
+
+    private JButton[] btn = new JButton[buttons.length];
+
+    public ScientificCalculator() {
+        setTitle("Advanced Scientific Calculator");
+        setSize(520, 650);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+
+        display = new JTextField("0");
+        display.setFont(new Font("Consolas", Font.BOLD, 32));
+        display.setHorizontalAlignment(JTextField.RIGHT);
+        display.setEditable(false);
+        display.setBackground(new Color(30, 30, 30));
+        display.setForeground(new Color(80, 250, 123));
+        display.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        add(display, BorderLayout.NORTH);
+
+        panel = new JPanel();
+        panel.setLayout(new GridLayout(6, 5, 8, 8));
+        panel.setBackground(new Color(40, 44, 52));
+        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        for (int i = 0; i < buttons.length; i++) {
+            btn[i] = new JButton(buttons[i]);
+            btn[i].setFont(new Font("Arial", Font.BOLD, 15));
+            btn[i].setFocusable(false);
+            btn[i].addActionListener(this);
+
+            if (buttons[i].matches("[0-9.]")) {
+                btn[i].setBackground(new Color(240, 240, 240));
+                btn[i].setForeground(Color.BLACK);
+            } else if (buttons[i].matches("[+\\-*/=]")) {
+                btn[i].setBackground(new Color(255, 140, 0));
+                btn[i].setForeground(Color.WHITE);
+            } else if (buttons[i].equals("Clear")) {
+                btn[i].setBackground(new Color(231, 76, 60));
+                btn[i].setForeground(Color.WHITE);
+            } else {
+                btn[i].setBackground(new Color(70, 80, 95));
+                btn[i].setForeground(Color.WHITE);
+            }
+
+            panel.add(btn[i]);
+        }
+
+        add(panel, BorderLayout.CENTER);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        String cmd = e.getActionCommand();
+        String currentText = display.getText();
+
+        // ১. ক্লিয়ার বাটন
+        if (cmd.equals("Clear")) {
+            display.setText("0");
+            num1 = 0;
+            num2 = 0;
+            operator = "";
+            startOfNumber = true;
+            return;
+        }
+
+        // ২. সায়েন্টিফিক ফাংশন (Prefix input)
+        if (cmd.matches("(sin|cos|tan|log|ln|√)")) {
+            operator = cmd;
+            display.setText(cmd + "(");
+            startOfNumber = false;
+            return;
+        }
+
+        // ৩. ইনস্ট্যান্ট ওয়ান-ক্লিক বাটন (x², n!, Bin, Hex)
+        if (cmd.equals("x²") || cmd.equals("n!") || cmd.equals("Bin") || cmd.equals("Hex")) {
+            try {
+                // যদি ডিসপ্লেতে অলরেডি ব্র্যাকেট থাকে, সেটাকে আগে হ্যান্ডেল করা
+                if (currentText.contains("(")) {
+                    display.setText("Error");
+                    startOfNumber = true;
+                    return;
+                }
+                double val = Double.parseDouble(currentText);
+                if (cmd.equals("x²")) formatResult(Math.pow(val, 2));
+                else if (cmd.equals("n!")) formatResult(factorial((int)val));
+                else if (cmd.equals("Bin")) display.setText(Integer.toBinaryString((int)val));
+                else if (cmd.equals("Hex")) display.setText(Integer.toHexString((int)val).toUpperCase());
+                startOfNumber = true;
+            } catch (Exception ex) {
+                display.setText("Error");
+            }
+            return;
+        }
+
+        // ৪. দ্বিঘাত সমীকরণ (Quad)
+        if (cmd.equals("Quad")) {
+            solveQuadratic();
+            startOfNumber = true;
+            return;
+        }
+
+        // ৫. নাম্বার এবং ডেসিমাল ইনপুট
+        if (cmd.matches("[0-9.]")) {
+            if (startOfNumber || currentText.equals("0")) {
+                display.setText(cmd.equals(".") ? "0." : cmd);
+                startOfNumber = false;
+            } else {
+                if (cmd.equals(".") && currentText.contains(".") && !currentText.contains("(")) return;
+                display.setText(currentText + cmd);
+            }
+            return;
+        }
+
+        // ৬. বেসিক অপারেটর এবং nPr, nCr
+        if (cmd.matches("[+\\-*/]") || cmd.equals("nPr") || cmd.equals("nCr")) {
+            try {
+                if (currentText.contains("(")) { display.setText("Error"); return; }
+                num1 = Double.parseDouble(currentText);
+                operator = cmd;
+                startOfNumber = true;
+            } catch (NumberFormatException ex) {
+                display.setText("Error");
+            }
+            return;
+        }
+
+        // ৭. ইকুয়াল বাটন (=) চাপলে ফাইনাল হিসাব
+        if (cmd.equals("=")) {
+            try {
+                // সায়েন্টিফিক ফাংশন অ্যাক্টিভ থাকলে ফার্স্ট ব্র্যাকেট ক্লোজ করার লজিক
+                if (currentText.contains("(")) {
+                    int openBracketIndex = currentText.indexOf("(");
+                    String numberPart = currentText.substring(openBracketIndex + 1);
+
+                    if (numberPart.isEmpty()) {
+                        display.setText("Invalid Input");
+                        startOfNumber = true;
+                        return;
+                    }
+
+                    // ইউজারকে দেখানোর জন্য ডিসপ্লেতে ক্লোজিং ব্র্যাকেট ) অ্যানিমেট করা
+                    display.setText(currentText + ")");
+
+                    double inputVal = Double.parseDouble(numberPart);
+                    double result = 0;
+
+                    switch (operator) {
+                        case "sin": result = Math.sin(Math.toRadians(inputVal)); break;
+                        case "cos": result = Math.cos(Math.toRadians(inputVal)); break;
+                        case "tan": result = Math.tan(Math.toRadians(inputVal)); break;
+                        case "log":
+                            if (inputVal <= 0) { display.setText("Invalid Input"); startOfNumber = true; return; }
+                            result = Math.log10(inputVal);
+                            break;
+                        case "ln":
+                            if (inputVal <= 0) { display.setText("Invalid Input"); startOfNumber = true; return; }
+                            result = Math.log(inputVal);
+                            break;
+                        case "√":
+                            if (inputVal < 0) { display.setText("Invalid Input"); startOfNumber = true; return; }
+                            result = Math.sqrt(inputVal);
+                            break;
+                    }
+
+                    // সামান্য সময় পর আসল রেজাল্ট স্ক্রিনে দেখানো (বাস্তব ফিল দেওয়ার জন্য)
+                    formatResult(result);
+                    operator = "";
+                    startOfNumber = true;
+                    return;
+                }
+
+                // বেসিক অপারেটর হিসাব
+                if (operator.isEmpty()) return;
+                num2 = Double.parseDouble(currentText);
+                double result = 0;
+
+                switch (operator) {
+                    case "+": result = num1 + num2; break;
+                    case "-": result = num1 - num2; break;
+                    case "*": result = num1 * num2; break;
+                    case "/":
+                        if (num2 == 0) { display.setText("Cannot divide by 0"); startOfNumber = true; return; }
+                        result = num1 / num2;
+                        break;
+                    case "nPr": result = permutation((int)num1, (int)num2); break;
+                    case "nCr": result = combination((int)num1, (int)num2); break;
+                }
+
+                formatResult(result);
+                operator = "";
+                startOfNumber = true;
+            } catch (Exception ex) {
+                display.setText("Error");
+                startOfNumber = true;
+            }
+        }
+    }
+
+    private void formatResult(double res) {
+        if (Double.isNaN(res) || Double.isInfinite(res)) {
+            display.setText("Error");
+        } else if (res == (long) res) {
+            display.setText(String.format("%d", (long) res));
+        } else {
+            display.setText(Double.toString(res).replaceAll("\\.0$", ""));
+        }
+    }
+
+    private double factorial(int n) {
+        if (n < 0) return 0;
+        double fact = 1;
+        for (int i = 2; i <= n; i++) fact *= i;
+        return fact;
+    }
+
+    private double permutation(int n, int r) {
+        if (n < r || n < 0 || r < 0) return 0;
+        return factorial(n) / factorial(n - r);
+    }
+
+    private double combination(int n, int r) {
+        if (n < r || n < 0 || r < 0) return 0;
+        return factorial(n) / (factorial(r) * factorial(n - r));
+    }
+
+    private void solveQuadratic() {
+        try {
+            String aStr = JOptionPane.showInputDialog(this, "Enter value for 'a':");
+            if (aStr == null) return;
+            String bStr = JOptionPane.showInputDialog(this, "Enter value for 'b':");
+            if (bStr == null) return;
+            String cStr = JOptionPane.showInputDialog(this, "Enter value for 'c':");
+            if (cStr == null) return;
+
+            double a = Double.parseDouble(aStr);
+            double b = Double.parseDouble(bStr);
+            double c = Double.parseDouble(cStr);
+
+            if (a == 0) {
+                display.setText(" 'a' cannot be 0");
+                return;
+            }
+
+            double discriminant = (b * b) - (4 * a * c);
+
+            if (discriminant > 0) {
+                double r1 = (-b + Math.sqrt(discriminant)) / (2 * a);
+                double r2 = (-b - Math.sqrt(discriminant)) / (2 * a);
+                display.setText("x1 = " + r1 + " | x2 = " + r2);
+            } else if (discriminant == 0) {
+                double r = -b / (2 * a);
+                display.setText("x = " + r);
+            } else {
+                double realPart = -b / (2 * a);
+                double imaginaryPart = Math.sqrt(-discriminant) / (2 * a);
+                display.setText(String.format("x1=%.2f+%.2fi | x2=%.2f-%.2fi", realPart, imaginaryPart, realPart, imaginaryPart));
+            }
+        } catch (NumberFormatException ex) {
+            display.setText("Invalid Input");
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new ScientificCalculator());
+    }
+}
